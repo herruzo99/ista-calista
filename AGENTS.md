@@ -3,7 +3,7 @@
 Audit date: 2026-11-24. Audited local revision: `058ed9d`.
 This guide describes the code as read. The audit did not fix production defects.
 
-Read this guide before changing the integration. Read `../pycalista-ista/AGENTS.md` for the library it consumes. The integration and library release independently.
+Read this guide before changing the integration. Read `../pycalista-ista/AGENTS.md` for the library it consumes. The integration and library share the same version number and release in parity (see section 13).
 
 ## 1. Safety rules
 
@@ -460,6 +460,7 @@ CI do not exercise the same library version.
 
 ## 13. Packaging, CI, HACS, and release
 
+- **Version parity:** `pycalista-ista` and `ista-calista` ALWAYS share the same version number. No release of one repository is published without the other at the same number; the bump (patch or minor) is decided by the change of greatest scope across both and applied to both in the same window. The integration manifest requires `pycalista-ista~=<that version>` and the `flake.nix` pin points to it. Published versions keep their history (for example the `v0.11.3` integration release), but the current version of both packages is always the same.
 - `hacs.json`: `zip_release=true`, filename `ista_calista.zip`.
 - Release workflow runs on `v*` tags or manual dispatch. It does not run tests.
 - Tests workflow runs on `main` pushes/PRs. Validation workflow also runs nightly and on manual dispatch.
