@@ -2,13 +2,17 @@
 
 import copy
 import logging
+from types import SimpleNamespace
 
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.const import STATE_UNAVAILABLE, UnitOfEnergy
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ista_calista.const import DOMAIN
+from custom_components.ista_calista.sensor import SENSOR_DESCRIPTIONS, IstaSensor
+from pycalista_ista import HeatingDevice
 
 from .const import (
     MOCK_ACCOUNT,
@@ -22,6 +26,44 @@ from .const import (
 
 # Account-level unique IDs carry the property namespace of the entry.
 ACCOUNT_NAMESPACE = f"{MOCK_CONFIG['email']}:{MOCK_ACCOUNT.account_id}"
+
+
+def _description(key):
+    return next(d for d in SENSOR_DESCRIPTIONS if d.key == key)
+
+
+def _sensor_for(device, key):
+    coordinator = SimpleNamespace(
+        data={"devices": {device.serial_number: device}, "billed_readings": [], "invoices": []}
+    )
+    return IstaSensor(coordinator, device.serial_number, _description(key))
+
+
+def test_timestamp_sensor_has_no_unit_even_when_device_has_unit():
+    """last_reading_date must not inherit kWh/m3 from its meter (#6)."""
+    sensor = _sensor_for(HeatingDevice("heating-1", "Kitchen", ""), "last_reading_date")
+    assert sensor.native_unit_of_measurement is None
+    assert sensor.device_class == SensorDeviceClass.TIMESTAMP
+
+
+def test_timestamp_sensor_keeps_device_class_for_un_allocator():
+    """A UN allocator (unit None) must not strip TIMESTAMP either (#5)."""
+    sensor = _sensor_for(HeatingDevice("heating-1", "Kitchen", "UN"), "last_reading_date")
+    assert sensor.native_unit_of_measurement is None
+    assert sensor.device_class == SensorDeviceClass.TIMESTAMP
+
+
+def test_numeric_heating_sensor_keeps_unit_and_device_class():
+    sensor = _sensor_for(HeatingDevice("heating-1", "Kitchen", ""), "heating")
+    assert sensor.native_unit_of_measurement == UnitOfEnergy.KILO_WATT_HOUR
+    assert sensor.device_class == SensorDeviceClass.ENERGY
+
+
+def test_un_allocator_numeric_sensor_has_no_unit_and_no_device_class():
+    """UN heating keeps the 0.11.0 behaviour: no unit, no ENERGY class."""
+    sensor = _sensor_for(HeatingDevice("heating-1", "Kitchen", "UN"), "heating")
+    assert sensor.native_unit_of_measurement is None
+    assert sensor.device_class is None
 
 
 async def test_sensor_creation_and_state(

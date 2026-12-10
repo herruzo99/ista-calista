@@ -693,7 +693,9 @@ class IstaSensor(CoordinatorEntity["IstaCoordinator"], SensorEntity):
         # allocator reports UN, so the unit comes from the data instead, and the
         # device class goes with it: an ENERGY entity without a unit is invalid.
         device = coordinator.data["devices"].get(serial_number)
-        if device is not None:
+        # A timestamp sensor (last_reading_date) must neither take the meter
+        # unit nor lose its device_class when the unit is None (UN allocator).
+        if device is not None and entity_description.device_class != SensorDeviceClass.TIMESTAMP:
             billed = (coordinator.data or {}).get("billed_readings")
             unit = _device_unit(device, billed)
             self._attr_native_unit_of_measurement = unit
@@ -842,7 +844,7 @@ class IstaSensor(CoordinatorEntity["IstaCoordinator"], SensorEntity):
                 # change does not wait for the next reading.
                 if not self._metadata_synced:
                     self._metadata_synced = True
-                    await async_add_external_statistics(
+                    async_add_external_statistics(
                         self.hass,
                         StatisticMetaData(
                             mean_type=StatisticMeanType.NONE,

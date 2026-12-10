@@ -3,14 +3,14 @@
 import copy
 import logging
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from homeassistant.components.recorder.statistics import StatisticData
 from homeassistant.util import dt as dt_util
 from pycalista_ista import Reading
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ista_calista.const import DOMAIN
+from custom_components.ista_calista.const import DOMAIN, LTS_UPDATED_EVENT
 from tests.const import (
     MOCK_CONFIG,
     MOCK_DEVICE_NO_HISTORY,
@@ -19,7 +19,7 @@ from tests.const import (
 )
 
 
-@patch("custom_components.ista_calista.sensor.async_add_external_statistics", new_callable=AsyncMock)
+@patch("custom_components.ista_calista.sensor.async_add_external_statistics", return_value=None)
 async def test_statistics_import_initial(
     mock_add_stats, recorder_mock, hass, enable_custom_integrations, mock_pycalista
 ):
@@ -49,7 +49,7 @@ async def test_statistics_import_initial(
     assert round(stats_data[2]["sum"], 2) == 80.0
 
 
-@patch("custom_components.ista_calista.sensor.async_add_external_statistics", new_callable=AsyncMock)
+@patch("custom_components.ista_calista.sensor.async_add_external_statistics", return_value=None)
 async def test_statistics_import_incremental(
     mock_add_stats, recorder_mock, hass, enable_custom_integrations, mock_pycalista
 ):
@@ -95,7 +95,7 @@ async def test_statistics_import_incremental(
         assert round(stats_data[0]["sum"], 2) == 80.0  # 50.5 (existing) + 29.5 (new)
 
 
-@patch("custom_components.ista_calista.sensor.async_add_external_statistics", new_callable=AsyncMock)
+@patch("custom_components.ista_calista.sensor.async_add_external_statistics", return_value=None)
 async def test_statistics_import_no_history(
     mock_add_stats,
     caplog,
@@ -120,7 +120,7 @@ async def test_statistics_import_no_history(
     mock_add_stats.assert_not_called()
 
 
-@patch("custom_components.ista_calista.sensor.async_add_external_statistics", new_callable=AsyncMock)
+@patch("custom_components.ista_calista.sensor.async_add_external_statistics", return_value=None)
 async def test_statistics_import_no_new_readings(
     mock_add_stats,
     caplog,
@@ -137,6 +137,12 @@ async def test_statistics_import_no_new_readings(
     }
     entry = MockConfigEntry(domain=DOMAIN, data=MOCK_CONFIG)
     entry.add_to_hass(hass)
+
+    # Issue #5/#6: the metadata sync must not be awaited (the API returns
+    # None), and LTS_UPDATED_EVENT must still fire afterwards so the
+    # IstaLtsLastImportSensor updates.
+    events = []
+    hass.bus.async_listen(LTS_UPDATED_EVENT, events.append)
 
     # Simulate last stat time is after the last reading in our mock data
     last_stat_time = dt_util.now()
@@ -158,9 +164,13 @@ async def test_statistics_import_no_new_readings(
     metadata, rows = mock_add_stats.call_args.args[1], mock_add_stats.call_args.args[2]
     assert rows == []
     assert metadata["statistic_id"] == "ista_calista:heating_123_heating"
+    fired = [
+        e for e in events if e.data.get("statistic_id") == "ista_calista:heating_123_heating"
+    ]
+    assert len(fired) == 1
 
 
-@patch("custom_components.ista_calista.sensor.async_add_external_statistics", new_callable=AsyncMock)
+@patch("custom_components.ista_calista.sensor.async_add_external_statistics", return_value=None)
 async def test_statistics_import_with_none_reading(
     mock_add_stats,
     caplog,
@@ -192,7 +202,7 @@ async def test_statistics_import_with_none_reading(
     assert stats_data[1]["sum"] == 10.0  # Increase from 500 to 510
 
 
-@patch("custom_components.ista_calista.sensor.async_add_external_statistics", new_callable=AsyncMock)
+@patch("custom_components.ista_calista.sensor.async_add_external_statistics", return_value=None)
 async def test_statistics_meter_reset(
     mock_add_stats, recorder_mock, hass, enable_custom_integrations, mock_pycalista
 ):
